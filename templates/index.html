@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot Analisis Essay | NLP Essay Grader</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+        h1 { color: #333; margin-bottom: 10px; }
+        .subtitle { color: #666; margin-bottom: 30px; }
+        .section { background: #f8f9fa; padding: 20px; border-radius: 10px; margin-bottom: 30px; }
+        .section h2 { color: #667eea; margin-bottom: 15px; font-size: 1.3em; }
+        textarea { width: 100%; padding: 15px; border: 2px solid #e0e0e0; border-radius: 10px; font-size: 14px; font-family: monospace; resize: vertical; }
+        textarea:focus { outline: none; border-color: #667eea; }
+        .upload-area { border: 2px dashed #667eea; border-radius: 10px; padding: 30px; text-align: center; background: #faf9ff; cursor: pointer; }
+        .upload-area:hover { background: #f0f0ff; }
+        button { background: #667eea; color: white; border: none; padding: 12px 30px; border-radius: 8px; font-size: 16px; cursor: pointer; transition: transform 0.2s; margin-top: 15px; }
+        button:hover { transform: translateY(-2px); background: #5a67d8; }
+        .status { margin-top: 10px; padding: 10px; border-radius: 5px; display: none; }
+        .status.success { background: #d4edda; color: #155724; display: block; }
+        .status.error { background: #f8d7da; color: #721c24; display: block; }
+        .chatbot-preview { background: #2c3e50; color: white; padding: 15px; border-radius: 10px; margin-top: 20px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 Chatbot Analisis Jawaban Essay</h1>
+        <p class="subtitle">Upload kunci jawaban → Masukkan jawaban siswa → Dapatkan analisis NLP otomatis</p>
+        
+        <div class="grid-2">
+            <!-- Bagian Upload Kunci Jawaban -->
+            <div class="section">
+                <h2>📤 1. Upload Kunci Jawaban</h2>
+                <div class="upload-area" onclick="document.getElementById('keyFile').click()">
+                    <p>📄 Klik untuk upload file teks (.txt)</p>
+                    <input type="file" id="keyFile" accept=".txt,.csv" style="display: none;">
+                </div>
+                <div id="uploadStatus" class="status"></div>
+                <div id="keyPreview" style="margin-top: 10px; font-size: 12px; color: #666;"></div>
+            </div>
+            
+            <!-- Bagian Input Jawaban Siswa -->
+            <div class="section">
+                <h2>✍️ 2. Masukkan Jawaban Essay Siswa</h2>
+                <textarea id="studentAnswer" rows="8" placeholder="Tulis jawaban essay siswa di sini..."></textarea>
+                <input type="text" id="subject" placeholder="Mata Pelajaran (opsional)" style="width: 100%; margin-top: 10px; padding: 8px; border: 1px solid #ddd; border-radius: 5px;">
+                <button onclick="analyzeEssay()">🔍 Analisis Jawaban</button>
+            </div>
+        </div>
+        
+        <!-- Preview Chatbot -->
+        <div class="chatbot-preview">
+            <h3>💬 Chatbot Assistant (setelah analisis)</h3>
+            <div id="chatMessages" style="height: 200px; overflow-y: auto; margin-bottom: 10px; padding: 10px; background: #34495e; border-radius: 5px;">
+                <div>🤖: Silakan upload kunci jawaban dan jawaban siswa terlebih dahulu.</div>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <input type="text" id="chatInput" placeholder="Tanyakan tentang hasil analisis..." style="flex: 1; padding: 8px; border: none; border-radius: 5px;" disabled>
+                <button onclick="askChatbot()" id="chatBtn" disabled>Kirim</button>
+            </div>
+            <div style="margin-top: 10px; font-size: 12px;">
+                💡 Contoh: "Berapa skor saya?", "Apa kekurangannya?", "Berikan saran perbaikan"
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentEssayId = null;
+        
+        document.getElementById('keyFile').addEventListener('change', async function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const formData = new FormData();
+            formData.append('key_file', file);
+            
+            const statusDiv = document.getElementById('uploadStatus');
+            statusDiv.className = 'status';
+            statusDiv.innerHTML = 'Mengupload...';
+            statusDiv.style.display = 'block';
+            
+            try {
+                const response = await fetch('/upload_key', {
+                    method: 'POST',
+                    body: formData
+                });
+                const result = await response.json();
+                
+                if (result.status === 'success') {
+                    statusDiv.className = 'status success';
+                    statusDiv.innerHTML = '✅ ' + result.message;
+                    document.getElementById('keyPreview').innerHTML = '✓ Kunci jawaban siap digunakan';
+                } else {
+                    statusDiv.className = 'status error';
+                    statusDiv.innerHTML = '❌ ' + result.message;
+                }
+            } catch (error) {
+                statusDiv.className = 'status error';
+                statusDiv.innerHTML = '❌ Error upload file';
+            }
+        });
+        
+        async function analyzeEssay() {
+            const essayText = document.getElementById('studentAnswer').value;
+            const subject = document.getElementById('subject').value;
+            
+            if (!essayText.trim()) {
+                alert('Masukkan jawaban essay terlebih dahulu!');
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('essay_text', essayText);
+            formData.append('subject', subject);
+            
+            const loadingBtn = event.target;
+            loadingBtn.innerHTML = '⏳ Memproses...';
+            loadingBtn.disabled = true;
+            
+            try {
+                const response = await fetch('/analyze', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const html = await response.text();
+                document.body.innerHTML = html;
+            } catch (error) {
+                alert('Error: ' + error.message);
+                loadingBtn.innerHTML = '🔍 Analisis Jawaban';
+                loadingBtn.disabled = false;
+            }
+        }
+        
+        async function askChatbot() {
+            const question = document.getElementById('chatInput').value;
+            if (!question.trim()) return;
+            
+            const chatDiv = document.getElementById('chatMessages');
+            chatDiv.innerHTML += `<div>👤: ${question}</div>`;
+            document.getElementById('chatInput').value = '';
+            
+            try {
+                const response = await fetch('/chatbot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: question, essay_id: currentEssayId })
+                });
+                const data = await response.json();
+                chatDiv.innerHTML += `<div>🤖: ${data.answer}</div>`;
+                chatDiv.scrollTop = chatDiv.scrollHeight;
+            } catch (error) {
+                chatDiv.innerHTML += `<div>🤖: Maaf, terjadi kesalahan.</div>`;
+            }
+        }
+        
+        function enableChatbot(essayId) {
+            currentEssayId = essayId;
+            document.getElementById('chatInput').disabled = false;
+            document.getElementById('chatBtn').disabled = false;
+            document.getElementById('chatMessages').innerHTML = '<div>🤖: Halo! Saya siap membantu menganalisis hasil essay Anda. Silakan bertanya!</div>';
+        }
+    </script>
+</body>
+</html>

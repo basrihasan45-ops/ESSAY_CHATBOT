@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hasil Analisis Essay</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+        .score-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 15px; text-align: center; margin-bottom: 30px; }
+        .score-number { font-size: 48px; font-weight: bold; margin: 10px 0; }
+        .grade { font-size: 24px; background: rgba(255,255,255,0.2); display: inline-block; padding: 5px 20px; border-radius: 50px; margin-top: 10px; }
+        .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .detail-card { background: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 4px solid #667eea; }
+        .detail-card h3 { color: #667eea; margin-bottom: 10px; }
+        .feedback-box { background: #e8f4f8; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+        .points-box { background: #fff3e0; padding: 15px; border-radius: 10px; margin: 15px 0; }
+        .missing { color: #e74c3c; }
+        .btn { background: #667eea; color: white; padding: 12px 30px; border: none; border-radius: 8px; cursor: pointer; text-decoration: none; display: inline-block; margin: 10px 5px; }
+        .btn-secondary { background: #95a5a6; }
+        pre { background: #2c3e50; color: #ecf0f1; padding: 15px; border-radius: 10px; overflow-x: auto; font-size: 12px; margin-top: 10px; }
+        .chatbot-section { background: #2c3e50; color: white; padding: 20px; border-radius: 10px; margin-top: 20px; }
+        .chat-messages { height: 200px; overflow-y: auto; margin-bottom: 10px; padding: 10px; background: #34495e; border-radius: 5px; }
+        .chat-input-group { display: flex; gap: 10px; }
+        .chat-input-group input { flex: 1; padding: 8px; border: none; border-radius: 5px; }
+        .chat-input-group button { background: #667eea; padding: 8px 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="btn btn-secondary" style="margin-bottom: 20px;">← Kembali ke Beranda</a>
+        
+        <div class="score-card">
+            <h2>📊 Hasil Analisis Jawaban Essay</h2>
+            <div class="score-number">{{ result.final_score }} / 100</div>
+            <div class="grade">{{ result.grade }}</div>
+        </div>
+        
+        <div class="detail-grid">
+            <div class="detail-card">
+                <h3>🎯 Kemiripan Konten</h3>
+                <p style="font-size: 32px; font-weight: bold;">{{ result.similarity_score }}%</p>
+                <p>Tingkat kesamaan dengan kunci jawaban</p>
+            </div>
+            <div class="detail-card">
+                <h3>📏 Kelengkapan Jawaban</h3>
+                <p style="font-size: 32px; font-weight: bold;">{{ result.length_score }}%</p>
+                <p>Panjang: {{ result.student_answer_length }} kata (kunci: {{ result.key_answer_length }})</p>
+            </div>
+            <div class="detail-card">
+                <h3>🎓 Poin Kunci Terpenuhi</h3>
+                <p style="font-size: 24px;">{{ result.key_phrases|length - result.missing_points|length }} / {{ result.key_phrases|length }}</p>
+            </div>
+        </div>
+        
+        <div class="feedback-box">
+            <h3>💡 Feedback & Saran Perbaikan</h3>
+            <p style="font-size: 16px; margin-top: 10px;">{{ result.feedback }}</p>
+        </div>
+        
+        {% if result.missing_points %}
+        <div class="points-box">
+            <h3 class="missing">⚠️ Poin Penting yang Kurang / Tidak Tersebut</h3>
+            <ul>
+                {% for point in result.missing_points %}
+                <li>{{ point }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <div>
+                <h3>📌 Topik Kunci (dari kunci jawaban)</h3>
+                <ul>
+                    {% for phrase in result.key_phrases %}
+                    <li>{{ phrase }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <div>
+                <h3>✏️ Topik yang Disebut (dari jawaban siswa)</h3>
+                <ul>
+                    {% for phrase in result.student_phrases %}
+                    <li>{{ phrase }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+        
+        <!-- Integrasi Chatbot -->
+        <div class="chatbot-section">
+            <h3>💬 Tanya Chatbot tentang Hasil Ini</h3>
+            <div id="chatMessages" class="chat-messages">
+                <div>🤖: Halo! Analisis sudah selesai. Silakan tanyakan detail hasil essay ini.</div>
+            </div>
+            <div class="chat-input-group">
+                <input type="text" id="chatInput" placeholder="Contoh: Kenapa nilai saya turun? atau Apa yang harus diperbaiki?">
+                <button onclick="askChatbot()">Kirim Pertanyaan</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentEssayId = "{{ essay_id }}" || null;
+        
+        async function askChatbot() {
+            const question = document.getElementById('chatInput').value;
+            if (!question.trim()) return;
+            
+            const chatDiv = document.getElementById('chatMessages');
+            chatDiv.innerHTML += `<div>👤: ${question}</div>`;
+            document.getElementById('chatInput').value = '';
+            
+            try {
+                const response = await fetch('/chatbot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: question, essay_id: currentEssayId })
+                });
+                const data = await response.json();
+                chatDiv.innerHTML += `<div>🤖: ${data.answer}</div>`;
+                chatDiv.scrollTop = chatDiv.scrollHeight;
+            } catch (error) {
+                chatDiv.innerHTML += `<div>🤖: Maaf, terjadi kesalahan.</div>`;
+            }
+        }
+        
+        document.getElementById('chatInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') askChatbot();
+        });
+    </script>
+</body>
+</html>
